@@ -35,3 +35,13 @@ def test_progress_note_replaces_size():
             assert shown == ["파일 849개", "1.0 KB / 2.0 KB"]
 
     asyncio.run(scenario())
+
+
+def test_update_notice_is_shown_in_menu():
+    async def scenario() -> None:
+        app = RcmApp((True, "rcm을 9.0.0 버전으로 업데이트했습니다."))
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            assert [n.message for n in app._notifications] == ["rcm을 9.0.0 버전으로 업데이트했습니다."]
+
+    asyncio.run(scenario())

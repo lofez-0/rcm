@@ -900,12 +900,19 @@ class RcmApp(App):
     .buttons Button { margin-left: 1; }
     """
 
+    def __init__(self, notice: tuple[bool, str] | None = None) -> None:
+        super().__init__()
+        self._notice = notice  # 지난 업데이트 결과 (성공 여부, 알림)
+
     def on_mount(self) -> None:
         self.register_theme(THEME)
         self.theme = "rcm-drive"
         self._main_thread = threading.get_ident()
         ui.redirect(self._sink, status=self._status, progress=self._progress)
         self.push_screen(HomeScreen())
+        if self._notice:
+            done, message = self._notice
+            self.notify(message, severity="information" if done else "warning", timeout=10)
 
     # ── ui.redirect() 연결: 작업 스레드에서 불려도 안전하게 ──
     def _on_main(self, fn: Callable, *args) -> None:
@@ -940,5 +947,5 @@ class RcmApp(App):
         self._on_main(lambda: (s := self._log_screen()) and s.set_progress(key, done, total, note))
 
 
-def run() -> None:
-    RcmApp().run()
+def run(notice: tuple[bool, str] | None = None) -> None:
+    RcmApp(notice).run()

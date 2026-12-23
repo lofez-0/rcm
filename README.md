@@ -24,7 +24,7 @@ rclone에 드라이브를 등록한 적이 없다면 `rclone config`로 먼저 �
 ## 설치
 
 ```powershell
-uv tool install https://github.com/lofez-0/rcm/releases/download/v0.2.1/rcm-0.2.1-py3-none-any.whl
+uv tool install https://github.com/lofez-0/rcm/releases/download/v0.3.0/rcm-0.3.0-py3-none-any.whl
 ```
 
 `rcm` 명령을 찾을 수 없다고 나오면 `uv tool update-shell`을 실행하고 터미널을 다시 여세요.
@@ -35,7 +35,19 @@ uv tool install https://github.com/lofez-0/rcm/releases/download/v0.2.1/rcm-0.2.
 rcm doctor
 ```
 
-PyPI에는 올리지 않았습니다. `uv tool install rcm`이 아니라 위 주소로 설치하세요. 새 버전은 [Releases](https://github.com/lofez-0/rcm/releases)에 올라오며, 새 파일 주소로 같은 명령을 다시 실행하면 됩니다. 지울 때는 `uv tool uninstall rcm`을 실행합니다.
+PyPI에는 올리지 않았습니다. `uv tool install rcm`이 아니라 위 주소로 설치하세요. 지울 때는 `uv tool uninstall rcm`을 실행합니다.
+
+## 업데이트
+
+rcm은 하루에 한 번 GitHub에서 새 버전을 확인하고, 있으면 **rcm이 끝난 뒤 자동으로 설치**합니다. 다음에 실행할 때 결과를 알려 줍니다. 확인할 때 GitHub에 접속하지만 폴더나 파일 정보는 보내지 않습니다.
+
+```powershell
+rcm update             # 바로 업데이트
+rcm update --check     # 새 버전이 있는지만 확인
+rcm update --auto off  # 자동 업데이트 끄기 (다시 켜기: on)
+```
+
+자동 업데이트는 0.3.0부터 있습니다. 그 전 버전을 쓰고 있거나 업데이트에 문제가 생기면 위의 설치 명령에 `--force`를 붙여 다시 실행하세요. 바뀐 내용은 [Releases](https://github.com/lofez-0/rcm/releases)에서 볼 수 있습니다.
 
 ## 사용법
 
@@ -61,6 +73,7 @@ rcm sync photos
 | `rcm history` | 지금까지 맞춘 기록 |
 | `rcm doctor --fix` | 끊긴 마운트를 예약 작업으로 다시 연결 |
 | `rcm pair list` | 등록한 페어와 마지막 비교 결과 |
+| `rcm update` | 새 버전으로 업데이트 |
 
 `diff`, `doctor`, `pair list`에 `--json`을 붙이면 스크립트에서 읽기 쉬운 형식으로 나옵니다. 전체 옵션은 `rcm <명령> --help`로 볼 수 있습니다.
 

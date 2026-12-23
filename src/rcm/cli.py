@@ -19,6 +19,7 @@ from rich.text import Text
 
 from . import __version__, config, doctor as doctor_, history as history_, rclone, report, ui
 from . import sync as sync_
+from . import update as update_
 from .config import COMPARE_MODES, DEFAULT_IGNORE, Config, Pair
 from .diff import EMPTY_A, EMPTY_B, ONLY_A, ONLY_B, Filters, parse_age, parse_size, scan
 from .lock import LockBusy, target_lock
@@ -83,12 +84,48 @@ def main(
     classic: Annotated[bool, typer.Option("--classic", help="전체 화면 대신 예전 질문형 메뉴로 열기")] = False,
 ) -> None:
     ui.state.update(verbose=verbose, quiet=quiet)
-    if ctx.invoked_subcommand is None:
-        if classic or not sys.stdout.isatty():
-            from .interactive import run
-        else:
-            from .tui import run
+    full_screen = ctx.invoked_subcommand is None and not classic and sys.stdout.isatty()
+    notice = None if ctx.invoked_subcommand == "update" else _start_auto_update(ctx)
+    if notice and not full_screen:
+        print_update_notice(*notice)
+    if full_screen:
+        from .tui import run
+        run(notice)
+    elif ctx.invoked_subcommand is None:
+        from .interactive import run
         run()
+
+
+def _start_auto_update(ctx: typer.Context) -> tuple[bool, str] | None:
+    """때가 됐으면 새 버전을 확인하고, 지난 업데이트 결과를 돌려준다. 실패해도 명령은 그대로 실행한다."""
+    try:
+        notice = update_.take_notice()
+        auto = update_.begin_auto()
+    except Exception as e:  # 업데이트 때문에 본래 명령이 막히면 안 된다.
+        ui.debug(f"자동 업데이트 확인 실패: {e}")
+        return None
+    if auto:
+        ctx.call_on_close(lambda: _finish_auto_update(auto))
+    return notice
+
+
+def print_update_notice(done: bool, message: str) -> None:
+    """--json 출력과 섞이지 않게 stderr로 알린다."""
+    if not done:
+        ui.warn(escape(message))
+    elif not ui.state["quiet"]:
+        ui.err.print(f"[green]✔[/] {escape(message)}")
+
+
+def _finish_auto_update(auto: update_.AutoUpdate) -> None:
+    try:
+        version = auto.finish()
+    except Exception as e:
+        ui.debug(f"자동 업데이트 시작 실패: {e}")
+        return
+    if version and not ui.state["quiet"]:
+        # 메뉴 화면이 ui.err를 바꿔 놓았을 수 있어 stderr에 바로 쓴다.
+        print(f"새 버전 {version}을 설치합니다. 잠시 뒤 다음 실행부터 적용됩니다.", file=sys.stderr)
 
 
 def make_filters(t: Target, include=None, exclude=None, min_size=None, newer_than=None) -> Filters:
@@ -484,3 +521,34 @@ def print_history(limit: int = 20) -> None:
 def history(limit: Annotated[int, typer.Option("--limit", "-n", help="보여줄 개수")] = 20) -> None:
     """맞추기 작업 기록을 보여줍니다."""
     print_history(limit)
+
+
+# ── update ──────────────────────────────────────────────
+
+@app.command()
+@handle_errors
+def update(
+    check: Annotated[bool, typer.Option("--check", help="새 버전이 있는지 확인만 함")] = False,
+    auto: Annotated[Optional[str], typer.Option("--auto", metavar="on|off", help="자동 업데이트 켜기/끄기")] = None,
+) -> None:
+    """rcm을 새 버전으로 업데이트합니다."""
+    if auto is not None:
+        if auto not in ("on", "off"):
+            raise ValueError("--auto에는 on 또는 off를 넣으세요.")
+        cfg = config.load()
+        cfg.auto_update = auto == "on"
+        config.save(cfg)
+        ui.ok("자동 업데이트를 켰습니다." if cfg.auto_update else "자동 업데이트를 껐습니다. `rcm update`로 직접 업데이트할 수 있습니다.")
+        return
+    release = update_.fetch_latest(timeout=15)
+    if not update_.is_newer(release.version):
+        ui.ok(f"최신 버전입니다 ({__version__}).")
+        return
+    ui.info(f"새 버전이 있습니다: {__version__} → {release.version}")
+    if check:
+        return
+    install = update_.find_install()
+    if install is None:
+        raise ValueError(f"uv로 설치한 rcm이 아니라서 직접 설치해야 합니다: uv tool install {release.wheel}")
+    update_.start_install(release.wheel, release.version, install)
+    ui.ok("설치를 시작했습니다. 잠시 뒤 `rcm --version`으로 확인하세요.")
