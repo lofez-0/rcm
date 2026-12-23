@@ -1,0 +1,21 @@
+[project]
+name = "rcm"
+version = "0.2.0"
+description = "rclone 관리용 한국어 CLI"
+requires-python = ">=3.12"
+dependencies = [
+    "questionary>=2.0",
+    "rich>=13.7",
+    "tomli-w>=1.0",
+    "typer>=0.12",
+    "textual>=0.80",
+    "rich-pixels>=3.0",
+    "pillow>=10.0",
+]
+
+[project.scripts]
+rcm = "rcm.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.8,<0.10"]
+build-backend = "uv_build"
