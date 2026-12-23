@@ -2,6 +2,18 @@
 name = "rcm"
 version = "0.2.0"
 description = "rclone 관리용 한국어 CLI"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Lofez" }]
+keywords = ["rclone", "google-drive", "backup", "cli", "korean"]
+classifiers = [
+    "Environment :: Console",
+    "Natural Language :: Korean",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: System :: Archiving :: Backup",
+]
 requires-python = ">=3.12"
 dependencies = [
     "questionary>=2.0",
@@ -13,9 +25,20 @@ dependencies = [
     "pillow>=10.0",
 ]
 
+[project.urls]
+Repository = "https://github.com/lofez-0/rcm"
+Issues = "https://github.com/lofez-0/rcm/issues"
+
 [project.scripts]
 rcm = "rcm.cli:app"
 
 [build-system]
 requires = ["uv_build>=0.8,<0.10"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-timeout>=2.3"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+timeout = 60
