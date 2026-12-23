@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import shutil
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -14,7 +14,7 @@ from rich.progress import (BarColumn, DownloadColumn, Progress, TextColumn, Time
 from rich.table import Table
 from rich.text import Text
 
-from . import rclone, ui
+from . import names, rclone, ui
 from .config import home
 from .diff import DIFFER, DOC, EMPTY_A, EMPTY_B, ONLY_A, ONLY_B, DiffResult, Entry
 from .paths import Location, Target
@@ -31,6 +31,8 @@ class SyncPlan:
     mkdir_a: list[Entry]
     conflicts: list[Entry]
     docs: list[Entry]
+    renames: list[names.Rename] = field(default_factory=list)
+    skipped_names: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def bytes_to_b(self) -> int:
@@ -42,13 +44,18 @@ class SyncPlan:
 
     @property
     def empty(self) -> bool:
-        return not (self.to_b or self.to_a or self.mkdir_b or self.mkdir_a)
+        return not (self.to_b or self.to_a or self.mkdir_b or self.mkdir_a or self.renames)
 
 
-def plan_union(r: DiffResult) -> SyncPlan:
+def plan_union(r: DiffResult, *, fix_names: bool = True) -> SyncPlan:
+    renames, skipped = [], []
+    if fix_names:
+        # 복사할 파일은 이름을 고친 뒤의 경로로 계산한다.
+        entries, renames, skipped = names.plan_renames(r)
+        r = replace(r, entries=entries)
     return SyncPlan(
         to_b=r.of(ONLY_A), to_a=r.of(ONLY_B), mkdir_b=r.of(EMPTY_A), mkdir_a=r.of(EMPTY_B),
-        conflicts=r.of(DIFFER), docs=r.of(DOC),
+        conflicts=r.of(DIFFER), docs=r.of(DOC), renames=renames, skipped_names=skipped,
     )
 
 
@@ -58,6 +65,8 @@ def print_plan(plan: SyncPlan, t: Target) -> None:
     table.add_column("작업")
     table.add_column("개수", justify="right")
     table.add_column("용량", justify="right")
+    if plan.renames:
+        table.add_row(Text("사본 이름 고치기", style="yellow"), f"{len(plan.renames):,}", "-")
     if plan.to_b:
         table.add_row(Text(f"{la} → {lb} 복사", style="cyan"), f"{len(plan.to_b):,}", ui.human(plan.bytes_to_b))
     if plan.to_a:
@@ -71,6 +80,14 @@ def print_plan(plan: SyncPlan, t: Target) -> None:
     if plan.docs:
         table.add_row(Text("건너뜀: Google 문서", style="dim"), f"{len(plan.docs):,}", "-")
     ui.console.print(table)
+    if plan.renames:
+        ui.info("확장자가 끝에 오도록 이름만 바꿉니다 (내용은 그대로):")
+        for rn in plan.renames[:10]:
+            ui.console.print(Text(f"    {rn.old} → {rn.new.rsplit('/', 1)[-1]}"))
+        if len(plan.renames) > 10:
+            ui.info(f"    ... 외 {len(plan.renames) - 10}개")
+    for path, reason in plan.skipped_names:
+        ui.warn(escape(f"이름을 고치지 않음: {path} ({reason})"))
     if plan.conflicts:
         ui.warn("내용이 다른 파일은 어느 쪽이 맞는지 알 수 없어 건드리지 않습니다 (2단계에서 처리 예정):")
         for e in plan.conflicts[:10]:
@@ -112,6 +129,7 @@ def preflight(plan: SyncPlan, t: Target) -> tuple[list[str], list[str]]:
 
 @dataclass
 class Outcome:
+    renamed: list[names.Rename] = field(default_factory=list)
     copied_to_b: int = 0
     bytes_to_b: int = 0
     copied_to_a: int = 0
@@ -126,6 +144,16 @@ def execute(plan: SyncPlan, t: Target) -> Outcome:
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     log_dir = home() / "logs"
     log_dir.mkdir(exist_ok=True)
+
+    if plan.renames:
+        with ui.status("이름을 고치는 중..."):
+            failed = names.apply_renames(plan.renames, t)
+        out.errors += [(rn.old, reason) for rn, reason in failed]
+        bad = {rn.new for rn, _ in failed}
+        out.renamed = [rn for rn in plan.renames if rn.new not in bad]
+        # 이름을 못 바꾼 파일은 새 이름으로 찾을 수 없으므로 복사하지 않는다.
+        plan = replace(plan, to_b=[e for e in plan.to_b if e.path not in bad],
+                       to_a=[e for e in plan.to_a if e.path not in bad])
 
     jobs = []
     if plan.to_b:
@@ -176,6 +204,8 @@ def execute(plan: SyncPlan, t: Target) -> Outcome:
 
 
 def print_outcome(out: Outcome, t: Target) -> None:
+    if out.renamed:
+        ui.ok(f"사본 이름 {len(out.renamed):,}개 고침")
     if out.copied_to_b:
         ui.ok(f"{t.label_a} → {t.label_b}: {out.copied_to_b:,}개, {ui.human(out.bytes_to_b)} 복사")
     if out.copied_to_a:

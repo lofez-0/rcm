@@ -17,7 +17,7 @@ from rich.markup import escape
 from rich.table import Table
 from rich.text import Text
 
-from . import __version__, config, doctor as doctor_, history as history_, rclone, report, ui
+from . import __version__, config, doctor as doctor_, history as history_, names, rclone, report, ui
 from . import sync as sync_
 from . import update as update_
 from .config import COMPARE_MODES, DEFAULT_IGNORE, Config, Pair
@@ -408,17 +408,17 @@ def diff(
 # ── sync ────────────────────────────────────────────────
 
 def do_sync(t: Target, filters: Filters, *, confirm: Callable[[str], bool], dry_run: bool = False,
-            verify: bool = True) -> bool:
+            verify: bool = True, fix_names: bool = True) -> bool:
     """맞추기 전체 흐름. 오류 없이 끝나면 True."""
     cfg = config.load()
     with target_lock(t.key):
         r = scan(t, "size", filters)
         report.print_header(r)
-        plan = sync_.plan_union(r)
+        plan = sync_.plan_union(r, fix_names=fix_names)
         if plan.empty:
             record_state(t, filters, r.in_sync, r.diff_count)
             ui.ok("복사할 것이 없습니다." + (" 양쪽이 일치합니다." if r.in_sync else ""))
-            if plan.conflicts:
+            if plan.conflicts or plan.skipped_names:
                 sync_.print_plan(plan, t)
             return True
         sync_.print_plan(plan, t)
@@ -433,7 +433,7 @@ def do_sync(t: Target, filters: Filters, *, confirm: Callable[[str], bool], dry_
         if dry_run:
             ui.info("\n미리보기만 했습니다. 아무것도 복사하지 않았습니다.")
             return True
-        if not confirm("위 내용대로 복사할까요?"):
+        if not confirm("위 내용대로 맞출까요?"):
             ui.info("취소했습니다.")
             return True
 
@@ -447,13 +447,17 @@ def do_sync(t: Target, filters: Filters, *, confirm: Callable[[str], bool], dry_
             remaining = sum(r2.count(c) for c in (ONLY_A, ONLY_B, EMPTY_A, EMPTY_B))
             verify_note = "ok" if remaining == 0 else f"remaining {remaining}"
             record_state(t, filters, r2.in_sync, r2.diff_count)
+            wrong = names.unverified(out.renamed, r, r2)
+            if wrong:
+                verify_note = f"이름 확인 필요 {len(wrong)}"
+                ui.warn(escape(f"이름을 바꾼 뒤 확인하지 못한 파일이 {len(wrong)}개 있습니다: {', '.join(wrong[:3])}"))
             if remaining == 0:
                 ui.ok("다시 비교한 결과 한쪽에만 있는 항목이 없습니다." + ("" if r2.in_sync else " (내용이 다른 파일은 그대로)"))
             else:
                 ui.warn(f"다시 비교했더니 아직 한쪽에만 있는 항목이 {remaining}개 있습니다. 비교하기로 확인하세요.")
 
         drive = mount_drive_for(t.b, cfg) or mount_drive_for(t.a, cfg)
-        if drive and (out.copied_to_b or out.copied_to_a or out.dirs_made):
+        if drive and (out.copied_to_b or out.copied_to_a or out.dirs_made or out.renamed):
             ui.info(f"[dim]{drive} 탐색기에는 마운트 캐시 때문에 새 파일이 늦게(최대 1시간) 보일 수 있습니다.[/]")
 
         history_.append({
@@ -461,7 +465,7 @@ def do_sync(t: Target, filters: Filters, *, confirm: Callable[[str], bool], dry_
             "label_a": t.label_a, "label_b": t.label_b, "a": t.a.path, "b": t.b.path,
             "copied_to_b": out.copied_to_b, "bytes_to_b": out.bytes_to_b,
             "copied_to_a": out.copied_to_a, "bytes_to_a": out.bytes_to_a,
-            "dirs_made": out.dirs_made, "errors": [f"{o}: {m}" if o else m for o, m in out.errors],
+            "dirs_made": out.dirs_made, "renamed": [[rn.old, rn.new] for rn in out.renamed], "errors": [f"{o}: {m}" if o else m for o, m in out.errors],
             "skipped_conflicts": len(plan.conflicts), "verify": verify_note,
             "seconds": round(time.monotonic() - started), "logs": out.logs,
         })
@@ -475,15 +479,20 @@ def sync(
     yes: Annotated[bool, typer.Option("--yes", "-y", help="확인 질문 없이 실행")] = False,
     dry_run: Annotated[bool, typer.Option("--dry-run", "-n", help="할 일만 보여주고 실행하지 않음")] = False,
     no_verify: Annotated[bool, typer.Option("--no-verify", help="끝난 뒤 다시 비교하지 않음")] = False,
+    keep_names: Annotated[bool, typer.Option("--keep-names", help="'영상.mp4의 사본' 같은 이름을 고치지 않음")] = False,
     include: IncludeOpt = None,
     exclude: ExcludeOpt = None,
     min_size: MinSizeOpt = None,
     newer_than: NewerOpt = None,
 ) -> None:
-    """한쪽에만 있는 파일을 반대쪽으로 복사해서 맞춥니다. 삭제·덮어쓰기는 하지 않습니다."""
+    """한쪽에만 있는 파일을 반대쪽으로 복사해서 맞춥니다. 삭제·덮어쓰기는 하지 않습니다.
+
+    드라이브에서 만든 사본의 이름은 확장자가 끝에 오게 고칩니다 (영상.mp4의 사본 → 영상의 사본.mp4).
+    """
     t = resolve_target(targets, config.load())
     filters = make_filters(t, include, exclude, min_size, newer_than)
-    ok = do_sync(t, filters, confirm=lambda q: yes or ui.confirm("\n" + q), dry_run=dry_run, verify=not no_verify)
+    ok = do_sync(t, filters, confirm=lambda q: yes or ui.confirm("\n" + q), dry_run=dry_run, verify=not no_verify,
+                 fix_names=not keep_names)
     if not ok:
         raise typer.Exit(1)
 
@@ -504,6 +513,8 @@ def print_history(limit: int = 20) -> None:
             moved.append(f"{h['label_a']}→{h['label_b']} {h['copied_to_b']:,}개 {ui.human(h['bytes_to_b'])}")
         if h["copied_to_a"]:
             moved.append(f"{h['label_b']}→{h['label_a']} {h['copied_to_a']:,}개 {ui.human(h['bytes_to_a'])}")
+        if h.get("renamed"):
+            moved.append(f"이름 고침 {len(h['renamed'])}개")
         if h.get("dirs_made"):
             moved.append(f"빈 폴더 {h['dirs_made']}개")
         verify = {"ok": Text("일치", "green"), None: "-"}.get(h.get("verify"), Text(str(h.get("verify")), "yellow"))

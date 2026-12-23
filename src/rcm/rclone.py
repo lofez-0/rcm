@@ -182,5 +182,10 @@ def copy_files(src: str, dst: str, files: list[str], *, log_path: Path,
     return proc.returncode, errors, stats
 
 
+def moveto(src: str, dst: str) -> None:
+    """파일 이름을 바꾼다. dst가 이미 있으면 덮어쓰지 않는다."""
+    run(["moveto", src, dst, "--ignore-existing"])
+
+
 def mkdir(path: str) -> None:
     run(["mkdir", path])

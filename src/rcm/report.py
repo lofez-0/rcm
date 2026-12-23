@@ -11,7 +11,7 @@ from rich.markup import escape
 from rich.table import Table
 from rich.text import Text
 
-from . import ui
+from . import names, ui
 from .diff import DIFFER, DOC, EMPTY_A, EMPTY_B, MODE_LABEL, ONLY_A, ONLY_B, ORDER, SAME, DiffResult, Entry
 
 STYLE = {
@@ -45,6 +45,9 @@ def print_summary(r: DiffResult) -> None:
         table.add_row(Text(r.cat_label(cat), style=STYLE[cat]), f"{n:,}", size)
     ui.console.print(table)
 
+    fixable = len(names.plan_renames(r)[1])
+    if fixable:
+        ui.info(f"[yellow]확장자 뒤에 '의 사본'이 붙은 파일이 {fixable:,}개 있습니다.[/] 맞추기에서 이름을 고칩니다.")
     if r.in_sync:
         ui.ok("양쪽이 일치합니다.")
         return
@@ -112,6 +115,7 @@ def to_dict(r: DiffResult) -> dict:
         "in_sync": r.in_sync,
         "summary": {cat: {"label": r.cat_label(cat), "count": r.count(cat), "bytes": r.bytes(cat)} for cat in ORDER},
         "warnings": r.warnings,
+        "fixable_names": [{"path": rn.old, "new_path": rn.new} for rn in names.plan_renames(r)[1]],
         "differences": [
             {"category": e.cat, "path": e.path, "is_dir": e.is_dir, "size_a": e.size_a, "size_b": e.size_b,
              "mtime_a": _fmt_time(e.mtime_a) or None, "mtime_b": _fmt_time(e.mtime_b) or None,

@@ -1,6 +1,6 @@
 [project]
 name = "rcm"
-version = "0.3.0"
+version = "0.4.0"
 description = "rclone 관리용 한국어 CLI"
 readme = "README.md"
 license = "MIT"
