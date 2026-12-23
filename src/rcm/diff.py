@@ -109,6 +109,10 @@ class DiffResult:
     entries: list[Entry]
     warnings: list[str]
     created: datetime
+    # 조건으로 거르기 전의 모든 파일 경로와, 한쪽에 두 개 이상 있는 경로
+    paths_a: set[str] = field(default_factory=set)
+    paths_b: set[str] = field(default_factory=set)
+    dupes: set[str] = field(default_factory=set)
 
     def of(self, cat: str) -> list[Entry]:
         return [e for e in self.entries if e.cat == cat]
@@ -151,7 +155,8 @@ def _parse_time(text: str | None) -> datetime | None:
         return None
 
 
-def _index(items: list[dict] | None, label: str, warnings: list[str]) -> tuple[dict[str, dict], dict[str, str]]:
+def _index(items: list[dict] | None, label: str,
+           warnings: list[str]) -> tuple[dict[str, dict], dict[str, str], list[str]]:
     files: dict[str, dict] = {}
     dirs: dict[str, str] = {}
     dupes: list[str] = []
@@ -166,7 +171,7 @@ def _index(items: list[dict] | None, label: str, warnings: list[str]) -> tuple[d
     if dupes:
         shown = ", ".join(dupes[:3]) + (f" 외 {len(dupes) - 3}개" if len(dupes) > 3 else "")
         warnings.append(f"{label}에 같은 이름의 파일이 2개 이상 있습니다 (첫 번째 것만 비교): {shown}")
-    return files, dirs
+    return files, dirs, dupes
 
 
 def _empty_leaf_dirs(dirs_x: dict[str, str], files_x: dict[str, dict], dirs_y: dict[str, str]) -> list[str]:
@@ -191,8 +196,8 @@ def scan(t: Target, mode: str, filters: Filters) -> DiffResult:
         if items is None:
             warnings.append(f"{loc.path} 폴더가 없어서 빈 폴더로 보고 비교했습니다.")
 
-    files_a, dirs_a = _index(items_a, t.label_a, warnings)
-    files_b, dirs_b = _index(items_b, t.label_b, warnings)
+    files_a, dirs_a, dupes_a = _index(items_a, t.label_a, warnings)
+    files_b, dirs_b, dupes_b = _index(items_b, t.label_b, warnings)
 
     entries: list[Entry] = []
     for key in sorted(files_a.keys() | files_b.keys()):
@@ -227,7 +232,8 @@ def scan(t: Target, mode: str, filters: Filters) -> DiffResult:
     if mode == "hash":
         _compare_hashes(t, [e for e in entries if e.cat == SAME], flags, warnings)
 
-    return DiffResult(target=t, mode=mode, entries=entries, warnings=warnings, created=datetime.now())
+    return DiffResult(target=t, mode=mode, entries=entries, warnings=warnings, created=datetime.now(),
+                      paths_a=set(files_a), paths_b=set(files_b), dupes={*dupes_a, *dupes_b})
 
 
 def _compare_hashes(t: Target, same: list[Entry], flags: list[str], warnings: list[str]) -> None:

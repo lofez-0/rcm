@@ -32,6 +32,7 @@ from .config import COMPARE_MODES
 from .diff import MODE_LABEL, scan
 from .logo import drive_logo
 from .paths import Target, parse_location, resolve_target
+from .sync import plan_union
 
 # 2026 드라이브 아이콘의 색
 GREEN, YELLOW, BLUE, RED = "#12B76A", "#FFC400", "#3C8CFF", "#F0524A"
@@ -543,8 +544,10 @@ class DiffScreen(LogScreen):
         has_result = self.result is not None
         if action == "csv":
             return has_result
-        if action in ("toggle_detail", "sync"):
+        if action == "toggle_detail":
             return has_result and not self.result.in_sync
+        if action == "sync":
+            return has_result and (not self.result.in_sync or bool(plan_union(self.result).renames))
         if action == "rescan":
             return self.mode is not None and (has_result or not self.is_running)
         return True

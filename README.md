@@ -24,7 +24,7 @@ rclone에 드라이브를 등록한 적이 없다면 `rclone config`로 먼저 �
 ## 설치
 
 ```powershell
-uv tool install https://github.com/lofez-0/rcm/releases/download/v0.3.0/rcm-0.3.0-py3-none-any.whl
+uv tool install https://github.com/lofez-0/rcm/releases/download/v0.4.0/rcm-0.4.0-py3-none-any.whl
 ```
 
 `rcm` 명령을 찾을 수 없다고 나오면 `uv tool update-shell`을 실행하고 터미널을 다시 여세요.
@@ -87,6 +87,14 @@ rcm sync photos
 - 맞추기는 크기만 비교합니다. 크기가 같은데 내용이 다른 파일은 `rcm diff --hash`로만 찾을 수 있습니다.
 
 처음 쓰는 폴더에서는 `--dry-run`으로 먼저 확인하세요.
+
+### 드라이브에서 만든 사본의 이름
+
+드라이브 웹에서 "사본 만들기"를 하면 `영상.mp4의 사본`처럼 확장자 뒤에 글자가 붙어 컴퓨터에서 열리지 않습니다. `rcm sync`는 이런 이름을 `영상의 사본.mp4`로 고칩니다. 확장자 종류는 가리지 않습니다.
+
+- 양쪽의 이름만 바꾸고 파일 내용은 건드리지 않습니다. 드라이브의 파일을 다시 올리지도 않습니다.
+- 바꿀 이름의 파일이 이미 있으면 덮어쓰지 않고 건너뜁니다.
+- 원하지 않으면 `--keep-names`를 붙이세요.
 
 ## 파일 위치
 
