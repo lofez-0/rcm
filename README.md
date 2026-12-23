@@ -24,7 +24,7 @@ rclone에 드라이브를 등록한 적이 없다면 `rclone config`로 먼저 �
 ## 설치
 
 ```powershell
-uv tool install https://github.com/lofez-0/rcm/releases/download/v0.2.0/rcm-0.2.0-py3-none-any.whl
+uv tool install https://github.com/lofez-0/rcm/releases/download/v0.2.1/rcm-0.2.1-py3-none-any.whl
 ```
 
 `rcm` 명령을 찾을 수 없다고 나오면 `uv tool update-shell`을 실행하고 터미널을 다시 여세요.

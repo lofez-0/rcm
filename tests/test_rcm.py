@@ -6,9 +6,10 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from rich.progress import Progress
 from typer.testing import CliRunner
 
-from rcm import rclone
+from rcm import rclone, ui
 from rcm.cli import app
 from rcm.config import DEFAULT_IGNORE, Config
 from rcm.diff import DIFFER, EMPTY_A, EMPTY_B, ONLY_A, ONLY_B, SAME, Filters, parse_age, parse_size, scan
@@ -59,6 +60,32 @@ def test_hash_mode_catches_same_size_change(tmp_path):
     assert scan(target(a, b), "size", ignore()).entries[0].cat == SAME
     entry = scan(target(a, b), "hash", ignore()).entries[0]
     assert entry.cat == DIFFER and "해시" in entry.reason
+
+
+def test_drive_hash_progress_shows_file_count(tmp_path, monkeypatch):
+    """드라이브 해시는 목록만 읽으므로 '1 B'가 아니라 파일 수를 보여준다."""
+    a = tmp_path / "a"
+    make(a, {"f.txt": b"abc", "g.txt": b"def"})
+    real = rclone.lsjson
+
+    def fake(path, *, is_remote, **kwargs):
+        return real(str(a), is_remote=False, **kwargs)  # 드라이브 대신 같은 폴더를 읽는다
+
+    monkeypatch.setattr(rclone, "lsjson", fake)
+    calls = []
+    monkeypatch.setitem(ui.hooks, "progress", lambda *args: calls.append(args))
+    t = Target(Location(str(a), False), Location("gdrive:a", True), "로컬", "드라이브", key="test")
+    assert scan(t, "hash", ignore()).in_sync
+    assert [c for c in calls if c[0].startswith("드라이브")][-1][-1] == "파일 2개"
+    assert [c for c in calls if c[0].startswith("로컬")][-1][1:] == (6, 6, None)
+
+
+def test_amount_column_prefers_note():
+    with Progress(ui.AmountColumn(), disable=True) as p:
+        p.add_task("용량", total=2048, completed=1024)
+        p.add_task("드라이브", total=1, completed=1, note="파일 849개")
+        sizes, note = (ui.AmountColumn().render(task).plain for task in p.tasks)
+    assert sizes == "1.0/2.0 KiB" and note == "파일 849개"
 
 
 def test_modtime_mode(tmp_path):

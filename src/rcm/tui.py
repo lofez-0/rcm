@@ -106,7 +106,7 @@ class LogScreen(BaseScreen):
         if msg:
             self.query_one("#status-text", Label).update(msg)
 
-    def set_progress(self, key: str, done: int, total: int | None) -> None:
+    def set_progress(self, key: str, done: int, total: int | None, note: str | None = None) -> None:
         bars = getattr(self, "_bars", None)
         if bars is None:
             bars = self._bars = {}
@@ -117,7 +117,9 @@ class LogScreen(BaseScreen):
             bars[key] = (bar, amount)
         bar, amount = bars[key]
         bar.update(total=total or None, progress=done)
-        amount.update(f"{ui.human(done)} / {ui.human(total)}" if total else "")
+        if note is None:
+            note = f"{ui.human(done)} / {ui.human(total)}" if total else ""
+        amount.update(note)
 
     async def run_blocking(self, fn: Callable, *args):
         """스레드에서 실행. 알려진 오류는 로그에 찍고 None을 돌려준다."""
@@ -934,8 +936,8 @@ class RcmApp(App):
     def _status(self, msg: str | None) -> None:
         self._on_main(lambda: (s := self._log_screen()) and s.set_status(msg))
 
-    def _progress(self, key: str, done: int, total: int | None) -> None:
-        self._on_main(lambda: (s := self._log_screen()) and s.set_progress(key, done, total))
+    def _progress(self, key: str, done: int, total: int | None, note: str | None = None) -> None:
+        self._on_main(lambda: (s := self._log_screen()) and s.set_progress(key, done, total, note))
 
 
 def run() -> None:
