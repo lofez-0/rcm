@@ -12,6 +12,7 @@ from contextlib import contextmanager, nullcontext
 
 from rich.console import Console, Group, RenderableType
 from rich.markup import escape
+from rich.progress import DownloadColumn, Task
 from rich.prompt import Confirm
 from rich.text import Text
 
@@ -110,10 +111,24 @@ def status(msg: str):
     return nullcontext() if state["quiet"] or state["tui"] else err.status(msg)
 
 
-def progress(key: str, completed: int, total: int | None) -> None:
-    """진행률을 TUI에 알린다 (명령어 모드에서는 rich Progress가 따로 그린다)."""
+class AmountColumn(DownloadColumn):
+    """처리한 용량. 작업에 note가 있으면 용량 대신 그 글을 보여준다."""
+
+    def __init__(self) -> None:
+        super().__init__(binary_units=True)
+
+    def render(self, task: Task) -> Text:
+        note = task.fields.get("note")
+        return super().render(task) if note is None else Text(note, style="progress.download")
+
+
+def progress(key: str, completed: int, total: int | None, note: str | None = None) -> None:
+    """진행률을 TUI에 알린다 (명령어 모드에서는 rich Progress가 따로 그린다).
+
+    용량으로 셀 수 없는 작업은 note에 용량 대신 보여줄 글을 넣는다.
+    """
     if hooks["progress"]:
-        hooks["progress"](key, completed, total)
+        hooks["progress"](key, completed, total, note)
 
 
 def confirm(question: str, default: bool = False) -> bool:

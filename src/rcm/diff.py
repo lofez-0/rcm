@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
-from rich.progress import BarColumn, DownloadColumn, Progress, TextColumn, TimeRemainingColumn
+from rich.progress import BarColumn, Progress, TextColumn, TimeRemainingColumn
 
 from . import rclone, ui
 from .paths import Location, Target
@@ -233,18 +233,20 @@ def scan(t: Target, mode: str, filters: Filters) -> DiffResult:
 def _compare_hashes(t: Target, same: list[Entry], flags: list[str], warnings: list[str]) -> None:
     if not same:
         return
-    columns = (TextColumn("{task.description}"), BarColumn(), DownloadColumn(binary_units=True), TimeRemainingColumn())
+    columns = (TextColumn("{task.description}"), BarColumn(), ui.AmountColumn(), TimeRemainingColumn())
     with Progress(*columns, console=ui.err, disable=ui.state["quiet"] or ui.state["tui"]) as progress:
 
         def side(loc: Location, attr: str, label: str) -> dict[str, str]:
             if loc.is_remote:
                 # Drive 같은 리모트는 해시를 메타데이터로 갖고 있어 목록만 읽으면 된다.
+                # 처리한 용량이 없으므로 읽은 파일 수를 보여준다.
                 desc = f"{label} 해시 읽는 중"
-                task = progress.add_task(desc, total=None)
+                task = progress.add_task(desc, total=None, note="")
                 ui.progress(desc, 0, None)
                 items = rclone.lsjson(loc.path, is_remote=True, flags=flags, hashes=True, files_only=True) or []
-                progress.update(task, total=1, completed=1)
-                ui.progress(desc, 1, 1)
+                note = f"파일 {len(items):,}개"
+                progress.update(task, total=1, completed=1, note=note)
+                ui.progress(desc, 1, 1, note)
                 return {unicodedata.normalize("NFC", it["Path"]): (it.get("Hashes") or {}).get("md5", "")
                         for it in items}
             sizes = {getattr(e, attr): e.bytes for e in same}
