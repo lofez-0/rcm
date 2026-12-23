@@ -41,6 +41,7 @@ class Config:
     # 마운트 드라이브 문자 → 리모트 (예: "G:" → "gdrive:")
     mounts: dict[str, str] = field(default_factory=dict)
     mounts_detected: bool = False
+    auto_update: bool = True
 
 
 def config_path() -> Path:
@@ -67,12 +68,13 @@ def load() -> Config:
         pairs=pairs,
         mounts=dict(data.get("mounts", {})),
         mounts_detected=settings.get("mounts_detected", False),
+        auto_update=settings.get("auto_update", True),
     )
 
 
 def save(cfg: Config) -> None:
     data = {
-        "settings": {"mounts_detected": cfg.mounts_detected},
+        "settings": {"mounts_detected": cfg.mounts_detected, "auto_update": cfg.auto_update},
         "mounts": cfg.mounts,
         "pairs": {
             name: {"local": p.local, "remote": p.remote, "compare": p.compare, "ignore": p.ignore}
