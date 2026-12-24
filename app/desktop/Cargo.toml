@@ -1,0 +1,18 @@
+[package]
+name = "rcm-desktop"
+version = "0.5.0"
+edition = "2021"
+license = "MIT"
+description = "로컬 폴더와 Google Drive를 맞추는 rcm 앱"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+rcm-core = { path = "../core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-single-instance = "2"

@@ -1,0 +1,22 @@
+[package]
+name = "rcm-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "rcm 앱의 엔진: 목록, 비교, 복사. 화면과 무관하다."
+
+[dependencies]
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+getrandom = "0.4.4"
+globset = "0.4.22"
+notify = "9.0.1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+toml_edit = "0.25.22"
+trash = "5.4.2"
+unicode-normalization = "0.1.26"
+ureq = { version = "3.6.0", default-features = false, features = ["json"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_JobObjects", "Win32_Security", "Win32_System_Threading"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
