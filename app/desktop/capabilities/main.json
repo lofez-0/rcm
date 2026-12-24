@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "화면이 쓸 수 있는 것: 앱 명령과 알림 받기",
+  "windows": ["main"],
+  "permissions": ["core:event:default"]
+}
